@@ -11,4 +11,8 @@ struct QuickNotesModule: UtilityModule {
     func makeMainView() -> AnyView {
         AnyView(QuickNotesModuleView())
     }
+
+    func makeSettingsView() -> AnyView? {
+        AnyView(QuickNotesSettingsView())
+    }
 }

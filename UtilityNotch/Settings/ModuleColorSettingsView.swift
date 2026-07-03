@@ -8,6 +8,9 @@ struct ModuleColorSettingsView: View {
     @Environment(AppState.self) private var appState
     @State private var selectedID: String = "musicControl"
 
+    /// Rail id for the cross-module Categories color section (not a real module).
+    static let categoriesID = "categories"
+
     private let railWidth: CGFloat = 184
 
     var body: some View {
@@ -28,13 +31,12 @@ struct ModuleColorSettingsView: View {
     private var moduleRail: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
-                Text("MODULES")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(UNConstants.textTertiary)
-                    .padding(.horizontal, 14)
-                    .padding(.top, 16)
-                    .padding(.bottom, 6)
+                railHeader("SHARED", topPadding: 16)
+                // Categories are cross-module, so their colors live here rather than
+                // under any single module.
+                railRow(id: Self.categoriesID, name: "Categories", icon: "tag")
 
+                railHeader("MODULES", topPadding: 16)
                 ForEach(ModuleRegistry.allModules, id: \.id) { module in
                     railRow(id: module.id, name: module.name, icon: module.icon)
                 }
@@ -43,6 +45,15 @@ struct ModuleColorSettingsView: View {
         }
         .frame(width: railWidth)
         .background(Color.white.opacity(0.02))
+    }
+
+    private func railHeader(_ text: String, topPadding: CGFloat) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .foregroundStyle(UNConstants.textTertiary)
+            .padding(.horizontal, 14)
+            .padding(.top, topPadding)
+            .padding(.bottom, 6)
     }
 
     private func railRow(id: String, name: String, icon: String) -> some View {
@@ -76,21 +87,28 @@ struct ModuleColorSettingsView: View {
     private var detail: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                let isCategories = selectedID == Self.categoriesID
                 let module = ModuleRegistry.module(for: selectedID)
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(module?.name ?? "Module")
+                    Text(isCategories ? "Categories" : (module?.name ?? "Module"))
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(UNConstants.textPrimary)
-                    Text("Customize colors — pick from the swatch or type a hex code.")
+                    Text(isCategories
+                         ? "Shared across modules. Pick from the swatch or type a hex code."
+                         : "Customize colors — pick from the swatch or type a hex code.")
                         .font(.system(size: 12))
                         .foregroundStyle(UNConstants.textSecondary)
                 }
 
-                if selectedID == "musicControl" {
+                if isCategories {
+                    categoriesControls
+                } else if selectedID == "musicControl" {
                     musicControls
                 } else if selectedID == "activeApps" {
                     activeAppsControls
+                } else if selectedID == "quickNotes" {
+                    quickNotesControls
                 } else {
                     genericControls
                 }
@@ -144,6 +162,45 @@ struct ModuleColorSettingsView: View {
             c.activeAppsHeavyHex = nil
             c.activeAppsCriticalHex = nil
             appState.moduleColors = c
+        }
+    }
+
+    // MARK: - Quick Notes
+
+    @ViewBuilder
+    private var quickNotesControls: some View {
+        sectionLabel("NOTE HOVER GLOW")
+        ColorEditRow(
+            title: "Hover halo",
+            subtitle: (appState.moduleColors.notesGlowHex?.isEmpty ?? true) ? "Using default blue" : "Custom",
+            hex: bindOpt(\.notesGlowHex),
+            allowAuto: true
+        )
+        resetButton {
+            var c = appState.moduleColors
+            c.notesGlowHex = nil
+            appState.moduleColors = c
+        }
+    }
+
+    // MARK: - Categories (cross-module)
+
+    @ViewBuilder
+    private var categoriesControls: some View {
+        sectionLabel("NOTE CATEGORIES")
+        if appState.noteCategories.isEmpty {
+            Text("no categories yet — create one from a module")
+                .font(.system(size: 12))
+                .foregroundStyle(UNConstants.textTertiary)
+                .padding(.vertical, 8)
+        } else {
+            ForEach(appState.noteCategories) { category in
+                ColorEditRow(
+                    title: category.name.isEmpty ? "Untitled" : category.name,
+                    subtitle: "Category",
+                    hex: categoryHexBind(category.id)
+                )
+            }
         }
     }
 
@@ -210,6 +267,23 @@ struct ModuleColorSettingsView: View {
                 var c = appState.moduleColors
                 c[keyPath: keyPath] = Self.sanitize(newVal)
                 appState.moduleColors = c
+            }
+        )
+    }
+
+    private func categoryHexBind(_ id: UUID) -> Binding<String> {
+        Binding(
+            get: { appState.noteCategories.first { $0.id == id }?.color.toHex() ?? "" },
+            set: { newVal in
+                let clean = Self.sanitize(newVal)
+                guard clean.count == 6,
+                      let idx = appState.noteCategories.firstIndex(where: { $0.id == id }) else { return }
+                let (r, g, b) = Color(hex: clean).rgbComponents
+                var updated = appState.noteCategories
+                updated[idx].red = r
+                updated[idx].green = g
+                updated[idx].blue = b
+                appState.noteCategories = updated
             }
         )
     }

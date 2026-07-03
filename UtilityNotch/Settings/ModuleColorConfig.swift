@@ -22,6 +22,10 @@ struct ModuleColorConfig: Codable, Equatable {
     var activeAppsHeavyHex: String?
     var activeAppsCriticalHex: String?
 
+    // MARK: Quick Notes
+    /// Note hover halo color. Optional/empty = built-in blue default.
+    var notesGlowHex: String?
+
     // MARK: Defaults (match the current UNConstants palette)
     static let defaultGlow = ""                 // "" → album waveColor
     static let defaultVizLow  = "34C759"        // successGreen
@@ -32,6 +36,8 @@ struct ModuleColorConfig: Codable, Equatable {
     static let defaultAAHeavy    = "FF9F0A"     // amber
     static let defaultAACritical = "FF453A"     // destructiveRed
 
+    static let defaultNotesGlow  = "0A84FF"     // accentBlue
+
     static let `default` = ModuleColorConfig(
         musicGlowHex: defaultGlow,
         musicVizLowHex: defaultVizLow,
@@ -40,7 +46,8 @@ struct ModuleColorConfig: Codable, Equatable {
         moduleAccentHex: [:],
         activeAppsNormalHex: nil,
         activeAppsHeavyHex: nil,
-        activeAppsCriticalHex: nil
+        activeAppsCriticalHex: nil,
+        notesGlowHex: nil
     )
 
     // MARK: Resolved colors
@@ -55,18 +62,38 @@ struct ModuleColorConfig: Codable, Equatable {
 
     /// Active Apps pressure-zone colors — custom hex, or the built-in default when unset/empty.
     var activeAppsNormal: Color {
-        Color(hex: (activeAppsNormalHex?.isEmpty ?? true) ? Self.defaultAANormal : activeAppsNormalHex!)
+        Color(hex: Self.resolvedHex(activeAppsNormalHex, fallback: Self.defaultAANormal))
     }
     var activeAppsHeavy: Color {
-        Color(hex: (activeAppsHeavyHex?.isEmpty ?? true) ? Self.defaultAAHeavy : activeAppsHeavyHex!)
+        Color(hex: Self.resolvedHex(activeAppsHeavyHex, fallback: Self.defaultAAHeavy))
     }
     var activeAppsCritical: Color {
-        Color(hex: (activeAppsCriticalHex?.isEmpty ?? true) ? Self.defaultAACritical : activeAppsCriticalHex!)
+        Color(hex: Self.resolvedHex(activeAppsCriticalHex, fallback: Self.defaultAACritical))
+    }
+
+    /// Quick Notes hover halo color — custom hex, or the built-in blue default.
+    var notesGlowColor: Color {
+        Color(hex: Self.resolvedHex(notesGlowHex, fallback: Self.defaultNotesGlow))
     }
 
     /// Per-module accent, or nil to use that module's built-in tint.
     func accentColor(for moduleID: String) -> Color? {
-        guard let hex = moduleAccentHex[moduleID], !hex.isEmpty else { return nil }
+        guard let hex = Self.normalizedHex(moduleAccentHex[moduleID]) else { return nil }
         return Color(hex: hex)
+    }
+
+    private static func resolvedHex(_ hex: String?, fallback: String) -> String {
+        normalizedHex(hex) ?? fallback
+    }
+
+    private static func normalizedHex(_ hex: String?) -> String? {
+        guard let hex else { return nil }
+        let cleaned = hex
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+            .unicodeScalars
+            .filter { CharacterSet(charactersIn: "0123456789ABCDEF").contains($0) }
+        guard cleaned.count == 6 else { return nil }
+        return String(String.UnicodeScalarView(cleaned))
     }
 }

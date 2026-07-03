@@ -43,6 +43,7 @@ final class PersistenceManager {
 enum PersistenceKey: String {
     case todos            = "todos"
     case notes            = "notes"
+    case noteCategories   = "noteCategories"
     case clipboardHistory = "clipboardHistory"
     case moduleOrder      = "moduleOrder"
     case settings         = "settings"
