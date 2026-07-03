@@ -20,6 +20,7 @@ final class AppState {
         // Load persisted data
         let savedTodos = persistence.load([TodoItem].self, key: .todos)
         let savedNotes = persistence.load([QuickNote].self, key: .notes)
+        let savedCategories = persistence.load([NoteCategory].self, key: .noteCategories)
         let savedOrder = persistence.load([String].self, key: .moduleOrder)
         let savedSettings = persistence.load(PersistedSettings.self, key: .settings)
 
@@ -31,6 +32,7 @@ final class AppState {
 
         // Apply notes
         _quickNotes = savedNotes ?? []
+        _noteCategories = savedCategories ?? []
 
         // Apply module order
         let defaultOrder = ["todoList", "clipboardHistory", "filesTray", "recentFiles", "activeApps", "calendar", "quickNotes", "musicControl"]
@@ -291,6 +293,81 @@ final class AppState {
     var quickNotes: [QuickNote] {
         get { _quickNotes }
         set { _quickNotes = newValue; persistence.save(newValue, key: .notes) }
+    }
+
+    /// User-defined Quick Notes categories (name + color). Empty by default.
+    private var _noteCategories: [NoteCategory] = []
+    var noteCategories: [NoteCategory] {
+        get { _noteCategories }
+        set { _noteCategories = newValue; persistence.save(newValue, key: .noteCategories) }
+    }
+
+    /// Look up a category by id (nil id or missing → nil = uncategorised).
+    func noteCategory(for id: UUID?) -> NoteCategory? {
+        guard let id else { return nil }
+        return _noteCategories.first { $0.id == id }
+    }
+
+    /// Add a new category with an automatically assigned unused color.
+    func addNoteCategory(name: String) {
+        let (r, g, b) = Self.randomUnusedNoteCategoryColor(existing: _noteCategories)
+        noteCategories.append(NoteCategory(name: name, red: r, green: g, blue: b))
+    }
+
+    private static let noteCategoryPalette: [(Double, Double, Double)] = [
+        (0.04, 0.52, 1.00), // blue
+        (0.20, 0.78, 0.35), // green
+        (1.00, 0.62, 0.04), // amber
+        (0.69, 0.32, 0.87), // purple
+        (1.00, 0.22, 0.37), // red
+        (0.00, 0.78, 0.75), // teal
+        (0.93, 0.33, 0.73), // pink
+        (0.56, 0.58, 1.00), // indigo
+        (0.84, 0.55, 0.25), // bronze
+        (0.40, 0.80, 0.95), // cyan
+        (0.74, 0.86, 0.24), // lime
+        (0.95, 0.45, 0.30)  // coral
+    ]
+
+    private static func randomUnusedNoteCategoryColor(existing: [NoteCategory]) -> (Double, Double, Double) {
+        let used = Set(existing.map { noteCategoryColorKey($0.red, $0.green, $0.blue) })
+        let unusedPalette = noteCategoryPalette.filter { !used.contains(noteCategoryColorKey($0.0, $0.1, $0.2)) }
+
+        if let color = unusedPalette.randomElement() {
+            return color
+        }
+
+        for _ in 0..<40 {
+            let color = Color(
+                hue: Double.random(in: 0..<1),
+                saturation: Double.random(in: 0.52...0.72),
+                brightness: Double.random(in: 0.78...0.95)
+            ).rgbComponents
+            if !used.contains(noteCategoryColorKey(color.0, color.1, color.2)) {
+                return color
+            }
+        }
+
+        return noteCategoryPalette.randomElement() ?? (0.04, 0.52, 1.00)
+    }
+
+    private static func noteCategoryColorKey(_ red: Double, _ green: Double, _ blue: Double) -> String {
+        let r = Int((red * 255).rounded())
+        let g = Int((green * 255).rounded())
+        let b = Int((blue * 255).rounded())
+        return "\(r)-\(g)-\(b)"
+    }
+
+    /// Delete a category and reassign every note using it to uncategorised.
+    func deleteNoteCategory(_ id: UUID) {
+        noteCategories.removeAll { $0.id == id }
+        var notes = _quickNotes
+        var changed = false
+        for i in notes.indices where notes[i].categoryID == id {
+            notes[i].categoryID = nil
+            changed = true
+        }
+        if changed { quickNotes = notes }
     }
 
     /// User-customized per-module colors (music glow/accent, visualizer zones, module accents).
@@ -625,17 +702,20 @@ struct QuickNote: Identifiable, Codable, Equatable {
     var body: String
     var createdAt: Date
     var isPinned: Bool
+    /// Assigned category id, or nil for uncategorised.
+    var categoryID: UUID?
 
-    init(id: UUID = UUID(), title: String, body: String, createdAt: Date = .init(), isPinned: Bool = false) {
+    init(id: UUID = UUID(), title: String, body: String, createdAt: Date = .init(), isPinned: Bool = false, categoryID: UUID? = nil) {
         self.id = id
         self.title = title
         self.body = body
         self.createdAt = createdAt
         self.isPinned = isPinned
+        self.categoryID = categoryID
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, body, createdAt, isPinned
+        case id, title, body, createdAt, isPinned, categoryID
     }
 
     init(from decoder: Decoder) throws {
@@ -645,5 +725,34 @@ struct QuickNote: Identifiable, Codable, Equatable {
         body = try container.decode(String.self, forKey: .body)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         isPinned = try container.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        categoryID = try container.decodeIfPresent(UUID.self, forKey: .categoryID)
+    }
+}
+
+/// A user-defined Quick Notes category — a name plus an sRGB color.
+/// Color is stored as raw components so it round-trips through Codable.
+struct NoteCategory: Identifiable, Codable, Equatable, Hashable {
+    let id: UUID
+    var name: String
+    var red: Double
+    var green: Double
+    var blue: Double
+
+    var color: Color { Color(red: red, green: green, blue: blue) }
+
+    init(id: UUID = UUID(), name: String, red: Double, green: Double, blue: Double) {
+        self.id = id
+        self.name = name
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+}
+
+extension Color {
+    /// sRGB components (0...1) for persistence. Falls back to mid-gray if conversion fails.
+    var rgbComponents: (Double, Double, Double) {
+        guard let srgb = NSColor(self).usingColorSpace(.sRGB) else { return (0.5, 0.5, 0.5) }
+        return (Double(srgb.redComponent), Double(srgb.greenComponent), Double(srgb.blueComponent))
     }
 }

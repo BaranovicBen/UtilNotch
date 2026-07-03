@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - View mode
 
@@ -568,7 +569,7 @@ struct ActiveAppsModuleView: View {
 
         var apps: [RunningApp] = raw.enumerated().compactMap { idx, app in
             guard let name = app.localizedName else { return nil }
-            let icon = app.icon ?? NSWorkspace.shared.icon(forFileType: "app")
+            let icon = app.icon ?? workspace.icon(for: .applicationBundle)
             let bundleID = app.bundleIdentifier ?? "pid.\(app.processIdentifier)"
             return RunningApp(
                 id: bundleID,
