@@ -35,7 +35,7 @@ final class AppState {
         _noteCategories = savedCategories ?? []
 
         // Apply module order
-        let defaultOrder = ["todoList", "clipboardHistory", "filesTray", "activeApps", "calendar", "quickNotes", "musicControl"]
+        let defaultOrder = ["todoList", "clipboardHistory", "filesTray", "activeApps", "network", "calendar", "quickNotes", "musicControl"]
         // Stale IDs from the removed File Converter / standalone Audio Visualizer slots are
         // dropped by validateActiveModule() (it filters IDs with no registered module).
         _enabledModuleIDs = savedOrder ?? defaultOrder
@@ -95,7 +95,7 @@ final class AppState {
         set { _activeModuleID = newValue; saveSettings() }
     }
 
-    private var _enabledModuleIDs: [String] = ["todoList", "clipboardHistory", "filesTray", "activeApps", "calendar", "quickNotes", "musicControl"]
+    private var _enabledModuleIDs: [String] = ["todoList", "clipboardHistory", "filesTray", "activeApps", "network", "calendar", "quickNotes", "musicControl"]
     /// Ordered list of enabled module IDs (also defines rail order)
     var enabledModuleIDs: [String] {
         get { _enabledModuleIDs }
@@ -514,7 +514,7 @@ final class AppState {
         _enabledModuleIDs = _enabledModuleIDs.filter { ModuleRegistry.module(for: $0) != nil }
 
         if _enabledModuleIDs.isEmpty {
-            _enabledModuleIDs = ["todoList", "clipboardHistory", "filesTray", "activeApps", "calendar", "quickNotes", "musicControl"]
+            _enabledModuleIDs = ["todoList", "clipboardHistory", "filesTray", "activeApps", "network", "calendar", "quickNotes", "musicControl"]
         }
 
         if let defaultModuleID,
