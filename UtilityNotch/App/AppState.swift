@@ -33,7 +33,7 @@ final class AppState {
         _quickNotes = savedNotes ?? []
 
         // Apply module order
-        let defaultOrder = ["todoList", "clipboardHistory", "filesTray", "downloads", "recentFiles", "activeApps", "liveActivities", "calendar", "quickNotes", "musicControl"]
+        let defaultOrder = ["todoList", "clipboardHistory", "filesTray", "recentFiles", "activeApps", "calendar", "quickNotes", "musicControl"]
         // Stale IDs from the removed File Converter / standalone Audio Visualizer slots are
         // dropped by validateActiveModule() (it filters IDs with no registered module).
         _enabledModuleIDs = savedOrder ?? defaultOrder
@@ -93,7 +93,7 @@ final class AppState {
         set { _activeModuleID = newValue; saveSettings() }
     }
 
-    private var _enabledModuleIDs: [String] = ["todoList", "clipboardHistory", "filesTray", "downloads", "recentFiles", "activeApps", "liveActivities", "calendar", "quickNotes", "musicControl"]
+    private var _enabledModuleIDs: [String] = ["todoList", "clipboardHistory", "filesTray", "recentFiles", "activeApps", "calendar", "quickNotes", "musicControl"]
     /// Ordered list of enabled module IDs (also defines rail order)
     var enabledModuleIDs: [String] {
         get { _enabledModuleIDs }
@@ -226,7 +226,6 @@ final class AppState {
             return activity.icon
         }
         switch activeModuleID {
-        case "downloads": return "arrow.down.circle"
         case "filesTray": return "tray"
         case "clipboardHistory": return "doc.on.clipboard"
         case "calendar": return "calendar"
@@ -407,7 +406,7 @@ final class AppState {
         _enabledModuleIDs = _enabledModuleIDs.filter { ModuleRegistry.module(for: $0) != nil }
 
         if _enabledModuleIDs.isEmpty {
-            _enabledModuleIDs = ["todoList", "clipboardHistory", "filesTray", "downloads", "recentFiles", "activeApps", "liveActivities", "calendar", "quickNotes", "musicControl"]
+            _enabledModuleIDs = ["todoList", "clipboardHistory", "filesTray", "recentFiles", "activeApps", "calendar", "quickNotes", "musicControl"]
         }
 
         if let defaultModuleID,

@@ -10,10 +10,8 @@ enum ModuleRegistry {
         TodoListModule(),
         ClipboardHistoryModule(),
         FilesTrayModule(),
-        DownloadsModule(),
         RecentFilesModule(),
         ActiveAppsModule(),
-        LiveActivitiesModule(),
         CalendarModule(),
         QuickNotesModule(),
         MusicControlModule()
