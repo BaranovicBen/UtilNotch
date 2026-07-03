@@ -16,11 +16,33 @@ struct TodoModuleView: View {
     @State private var localDragEndMonitor: Any? = nil
     @State private var globalDragEndMonitor: Any? = nil
 
+    // Category filter + inline creator (shared category pool)
+    @State private var activeFilter: TodoFilter? = nil
+    @State private var showingAddCategory: Bool = false
+    @State private var newCategoryName: String = ""
+    @State private var addCategoryTargetID: UUID? = nil
+    @FocusState private var isCategoryNameFocused: Bool
+
+    /// Fixed gray used for the uncategorised legend row / chip.
+    private let uncategorisedColor = Color.white.opacity(0.28)
+
     private var isUsingDummy: Bool { appState.todoItems.isEmpty }
     private var completedCount: Int { appState.completedCount }
     private var remainingCount: Int { appState.remainingCount }
     private var totalCount: Int { completedCount + remainingCount }
     private var allDone: Bool { !isUsingDummy && completedCount > 0 && remainingCount == 0 }
+    private var canCreateCategory: Bool { !newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Todos narrowed to the active category filter (if any).
+    private var displayedTodos: [TodoItem] {
+        guard let filter = activeFilter else { return appState.todoItems }
+        switch filter {
+        case .category(let id):
+            return appState.todoItems.filter { $0.categoryID == id }
+        case .uncategorised:
+            return appState.todoItems.filter { appState.noteCategory(for: $0.categoryID) == nil }
+        }
+    }
 
     var body: some View {
         @Bindable var state = appState
@@ -53,7 +75,7 @@ struct TodoModuleView: View {
         ) {
             HStack(alignment: .top, spacing: UNConstants.moduleColumnGap) {
                 todoSummaryPanel
-                    .frame(width: 132)
+                    .frame(width: 150)
                     .frame(maxHeight: .infinity)
 
                 VStack(spacing: UNConstants.moduleRowGap) {
@@ -63,10 +85,12 @@ struct TodoModuleView: View {
 
                     if isUsingDummy {
                         todoEmptyState
+                    } else if displayedTodos.isEmpty {
+                        filteredEmptyState
                     } else {
                         ScrollView(.vertical, showsIndicators: false) {
                             VStack(spacing: 8) {
-                                ForEach(appState.todoItems) { item in
+                                ForEach(displayedTodos) { item in
                                     let isDragged = draggingID == item.id
 
                                     Group {
@@ -78,7 +102,7 @@ struct TodoModuleView: View {
                                     }
                                         .animation(UNMotion.dragLift, value: draggingID)
                                         .animation(UNMotion.dragDisplace, value: appState.todoItems.map(\.id))
-                                        .if(!item.isDone && editingID == nil && !isDragged) { view in
+                                        .if(activeFilter == nil && !item.isDone && editingID == nil && !isDragged) { view in
                                             view.onDrag {
                                                 startDrag(item)
                                             } preview: {
@@ -120,7 +144,46 @@ struct TodoModuleView: View {
             .onDisappear {
                 cancelDrag()
             }
+            .overlay {
+                if showingAddCategory {
+                    ZStack {
+                        overlayScrim { dismissAddCategory() }
+                        addCategoryCard
+                            .padding(.horizontal, 24)
+                            .transition(.scale(scale: 0.92).combined(with: .opacity))
+                    }
+                }
+            }
+            .animation(UNMotion.gentle, value: showingAddCategory)
         }
+    }
+
+    private func overlayScrim(onTap: @escaping () -> Void) -> some View {
+        UNConstants.overlayScrim
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTap)
+    }
+
+    private var filteredEmptyState: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .font(.system(size: 22, weight: .light))
+                .foregroundStyle(UNConstants.textPlaceholder)
+            Text("no tasks in this category")
+                .font(.system(size: 13))
+                .foregroundStyle(UNConstants.textSecondary)
+            Button { withAnimation(UNMotion.standard) { activeFilter = nil } } label: {
+                Text("show all")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(UNConstants.textPrimary)
+                    .padding(.horizontal, 10)
+                    .frame(height: UNConstants.compactControlHeight)
+                    .background(Capsule().fill(UNConstants.controlSurface))
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var todoEmptyState: some View {
@@ -175,16 +238,9 @@ struct TodoModuleView: View {
                     .foregroundStyle(UNConstants.textSecondary)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                statusMetric(label: "done", value: completedCount, color: UNConstants.successGreen)
-                statusMetric(label: "open", value: remainingCount, color: UNConstants.accentBlue)
-            }
+            categoriesLegend
 
             Spacer(minLength: 0)
-
-            Image(systemName: "checklist")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(UNConstants.textTertiary)
         }
         .padding(12)
         .background {
@@ -199,19 +255,195 @@ struct TodoModuleView: View {
         }
     }
 
-    private func statusMetric(label: String, value: Int, color: Color) -> some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-            Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(UNConstants.textSecondary)
-            Spacer(minLength: 0)
-            Text("\(value)")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(UNConstants.textPrimary)
+    // MARK: - Categories Legend
+
+    /// Legend rows: every category in the shared pool (so all are filterable),
+    /// plus a gray uncategorised row when any todo lacks a category.
+    private var legendRows: [TodoLegendRow] {
+        var rows = appState.noteCategories.map { cat -> TodoLegendRow in
+            let count = appState.todoItems.filter { $0.categoryID == cat.id }.count
+            return TodoLegendRow(id: cat.id.uuidString, color: cat.color, name: cat.name,
+                                 count: count, filter: .category(cat.id))
         }
+        let unc = appState.todoItems.filter { appState.noteCategory(for: $0.categoryID) == nil }.count
+        if unc > 0 {
+            rows.append(TodoLegendRow(id: "uncategorised", color: uncategorisedColor,
+                                      name: "Uncategorised", count: unc, filter: .uncategorised))
+        }
+        return rows
+    }
+
+    private var categoriesLegend: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                Text("CATEGORIES")
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(UNConstants.textTertiary)
+                    .tracking(0.4)
+                Spacer()
+                Button { openAddCategory(target: nil) } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(UNConstants.textSecondary)
+                        .frame(width: 16, height: 16)
+                        .background(Circle().fill(UNConstants.controlSurface))
+                }
+                .buttonStyle(.plain)
+                .help("New category")
+            }
+
+            if legendRows.isEmpty {
+                Text("no categories yet")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(UNConstants.textTertiary)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 3) {
+                        ForEach(legendRows) { row in
+                            legendRow(row)
+                        }
+                    }
+                }
+                .frame(maxHeight: 96)
+            }
+        }
+    }
+
+    private func legendRow(_ row: TodoLegendRow) -> some View {
+        let active = activeFilter == row.filter
+        return Button {
+            withAnimation(UNMotion.standard) {
+                activeFilter = active ? nil : row.filter
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(row.color)
+                    .frame(width: 5, height: 5)
+                Text(row.name.uppercased())
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(active ? UNConstants.textPrimary : UNConstants.textSecondary)
+                    .tracking(0.3)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text("\(row.count)")
+                    .font(.system(size: 9, design: .monospaced))
+                    .foregroundStyle(active ? row.color : UNConstants.textTertiary)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(active ? Color.white.opacity(0.06) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Add Category Card
+
+    private var addCategoryCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("New Category")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(UNConstants.textPrimary)
+
+            Spacer().frame(height: 12)
+
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(UNConstants.insetSurface)
+
+                if newCategoryName.isEmpty {
+                    Text("Category name…")
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(UNConstants.textPlaceholder)
+                        .padding(.horizontal, 12)
+                        .allowsHitTesting(false)
+                }
+
+                TextField("", text: $newCategoryName)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(UNConstants.textPrimary)
+                    .focused($isCategoryNameFocused)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .onSubmit { confirmAddCategory() }
+            }
+            .frame(height: 40)
+
+            Spacer().frame(height: 16)
+
+            HStack(spacing: 8) {
+                Button { dismissAddCategory() } label: {
+                    Text("Cancel")
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(UNConstants.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(UNConstants.controlSurface)
+                        )
+                }
+                .buttonStyle(.plain)
+
+                Button { confirmAddCategory() } label: {
+                    Text("Create")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(canCreateCategory ? Color.white : Color.white.opacity(0.35))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(canCreateCategory ? UNConstants.accentBlue : UNConstants.controlSurface)
+                        )
+                }
+                .buttonStyle(.plain)
+                .disabled(!canCreateCategory)
+            }
+        }
+        .padding(16)
+        .frame(width: 300)
+        .background(UNConstants.panelBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+        )
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                isCategoryNameFocused = true
+            }
+        }
+    }
+
+    // MARK: - Category Actions
+
+    private func openAddCategory(target: UUID?) {
+        newCategoryName = ""
+        addCategoryTargetID = target
+        showingAddCategory = true
+        appState.dismissalLocks.insert(.activeEditing)
+    }
+
+    private func dismissAddCategory() {
+        showingAddCategory = false
+        newCategoryName = ""
+        addCategoryTargetID = nil
+        appState.dismissalLocks.remove(.activeEditing)
+    }
+
+    private func confirmAddCategory() {
+        let name = newCategoryName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        let newID = appState.addNoteCategory(name: name)
+        if let target = addCategoryTargetID {
+            appState.setTodoCategory(target, to: newID)
+        }
+        dismissAddCategory()
     }
 
     // MARK: - Add Input Row
@@ -278,6 +510,8 @@ struct TodoModuleView: View {
     private func liveRow(_ item: TodoItem) -> some View {
         LiveTaskRowView(
             item: item,
+            category: appState.noteCategory(for: item.categoryID),
+            categories: appState.noteCategories,
             isEditing: editingID == item.id,
             editDraft: $editDraft,
             onToggle: { toggleTask(item.id) },
@@ -294,20 +528,26 @@ struct TodoModuleView: View {
                 editingID = nil
                 editDraft = ""
                 appState.dismissalLocks.remove(.activeEditing)
-            }
+            },
+            onSetCategory: { appState.setTodoCategory(item.id, to: $0) },
+            onNewCategory: { openAddCategory(target: item.id) }
         )
     }
 
     private func dragPreview(for item: TodoItem) -> some View {
         LiveTaskRowView(
             item: item,
+            category: appState.noteCategory(for: item.categoryID),
+            categories: appState.noteCategories,
             isEditing: false,
             editDraft: .constant(""),
             onToggle: {},
             onDelete: {},
             onEdit: {},
             onSaveEdit: { _ in },
-            onCancelEdit: {}
+            onCancelEdit: {},
+            onSetCategory: { _ in },
+            onNewCategory: {}
         )
         .frame(width: 520)
         .background(UNConstants.overlayScrim, in: RoundedRectangle(cornerRadius: UNConstants.rowCornerRadius, style: .continuous))
@@ -475,13 +715,33 @@ struct TodoItem: Identifiable, Codable, Equatable {
     var title: String
     var description: String?
     var isDone: Bool
+    /// Optional category from the shared category pool (`AppState.noteCategories`).
+    var categoryID: UUID?
 
-    init(id: UUID = UUID(), title: String, description: String? = nil, isDone: Bool = false) {
+    init(id: UUID = UUID(), title: String, description: String? = nil, isDone: Bool = false, categoryID: UUID? = nil) {
         self.id = id
         self.title = title
         self.description = description
         self.isDone = isDone
+        self.categoryID = categoryID
     }
+}
+
+// MARK: - Filter / Legend Models
+
+/// Active category filter for the todo list.
+enum TodoFilter: Equatable {
+    case category(UUID)
+    case uncategorised
+}
+
+/// One row in the todo category legend.
+struct TodoLegendRow: Identifiable {
+    let id: String
+    let color: Color
+    let name: String
+    let count: Int
+    let filter: TodoFilter
 }
 
 // MARK: - Drop Delegate (drag-to-reorder, undone items only)
@@ -533,6 +793,8 @@ private extension View {
 
 private struct LiveTaskRowView: View {
     let item: TodoItem
+    let category: NoteCategory?
+    let categories: [NoteCategory]
     let isEditing: Bool
     @Binding var editDraft: String
     let onToggle: () -> Void
@@ -540,6 +802,8 @@ private struct LiveTaskRowView: View {
     let onEdit: () -> Void
     let onSaveEdit: (String) -> Void
     let onCancelEdit: () -> Void
+    let onSetCategory: (UUID?) -> Void
+    let onNewCategory: () -> Void
 
     @State private var isHovering = false
     @State private var isConfirmingDelete = false
@@ -579,12 +843,17 @@ private struct LiveTaskRowView: View {
                     .onSubmit { onSaveEdit(editDraft) }
                     .frame(maxWidth: .infinity)
             } else {
-                Text(item.title)
-                    .font(.system(size: 14, weight: .regular))
-                    .foregroundStyle(item.isDone ? UNConstants.textMuted : UNConstants.textPrimary)
-                    .strikethrough(item.isDone, color: Color.white.opacity(0.3))
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 6) {
+                    Text(item.title)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(item.isDone ? UNConstants.textMuted : UNConstants.textPrimary)
+                        .strikethrough(item.isDone, color: Color.white.opacity(0.3))
+                        .lineLimit(1)
+                    if let category {
+                        categoryChip(category)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             // Trailing: confirm (editing) | action buttons + drag handle (hovering) | passive state
@@ -609,6 +878,39 @@ private struct LiveTaskRowView: View {
                             .frame(width: 26, height: 26)
                     }
                     .buttonStyle(.plain)
+
+                    // Category reassignment from the shared pool (+ inline creator)
+                    Menu {
+                        Button {
+                            onSetCategory(nil)
+                        } label: {
+                            Label("None", systemImage: item.categoryID == nil ? "checkmark" : "")
+                        }
+                        if !categories.isEmpty {
+                            Divider()
+                            ForEach(categories) { cat in
+                                Button {
+                                    onSetCategory(cat.id)
+                                } label: {
+                                    Label(cat.name, systemImage: cat.id == item.categoryID ? "checkmark" : "")
+                                }
+                            }
+                        }
+                        Divider()
+                        Button {
+                            onNewCategory()
+                        } label: {
+                            Label("New category…", systemImage: "plus")
+                        }
+                    } label: {
+                        Image(systemName: "tag")
+                            .font(.system(size: 12))
+                            .foregroundStyle(category?.color ?? Color.white.opacity(0.40))
+                            .frame(width: 26, height: 26)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
 
                     Button(action: confirmOrDelete) {
                         Image(systemName: isConfirmingDelete ? "trash.fill" : "trash")
@@ -668,6 +970,22 @@ private struct LiveTaskRowView: View {
                 isEditFocused = false
             }
         }
+    }
+
+    private func categoryChip(_ category: NoteCategory) -> some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(category.color)
+                .frame(width: 5, height: 5)
+            Text(category.name.uppercased())
+                .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(category.color.opacity(0.9))
+                .tracking(0.4)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(Capsule().fill(category.color.opacity(0.14)))
     }
 
     private func toggleWithPulse() {
