@@ -160,6 +160,7 @@ enum UNConstants {
     static let calendarContentTint = accentBlue.opacity(0.015)
     static let filesContentTint = fileDefaultEnd.opacity(0.012)
     static let activeAppsContentTint = fileDefaultEnd.opacity(0.014)
+    static let networkContentTint = Color(hex: "64D2FF").opacity(0.012)
 
     // MARK: - File Type Tints
 

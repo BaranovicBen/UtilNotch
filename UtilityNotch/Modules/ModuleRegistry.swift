@@ -11,6 +11,7 @@ enum ModuleRegistry {
         ClipboardHistoryModule(),
         FilesTrayModule(),
         ActiveAppsModule(),
+        NetworkModule(),
         CalendarModule(),
         QuickNotesModule(),
         MusicControlModule()

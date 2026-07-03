@@ -109,6 +109,8 @@ struct ModuleColorSettingsView: View {
                     activeAppsControls
                 } else if selectedID == "quickNotes" {
                     quickNotesControls
+                } else if selectedID == "network" {
+                    networkControls
                 } else {
                     genericControls
                 }
@@ -179,6 +181,28 @@ struct ModuleColorSettingsView: View {
         resetButton {
             var c = appState.moduleColors
             c.notesGlowHex = nil
+            appState.moduleColors = c
+        }
+    }
+
+    // MARK: - Network
+
+    @ViewBuilder
+    private var networkControls: some View {
+        sectionLabel("THROUGHPUT")
+        ColorEditRow(title: "Download", subtitle: "Down rate + graph", hex: bindOpt(\.networkDownloadHex))
+        ColorEditRow(title: "Upload",   subtitle: "Up rate + graph",   hex: bindOpt(\.networkUploadHex))
+
+        sectionLabel("STATUS")
+        ColorEditRow(title: "Up",   subtitle: "Connected",    hex: bindOpt(\.networkStatusUpHex))
+        ColorEditRow(title: "Down", subtitle: "Disconnected", hex: bindOpt(\.networkStatusDownHex))
+
+        resetButton {
+            var c = appState.moduleColors
+            c.networkUploadHex = nil
+            c.networkDownloadHex = nil
+            c.networkStatusUpHex = nil
+            c.networkStatusDownHex = nil
             appState.moduleColors = c
         }
     }

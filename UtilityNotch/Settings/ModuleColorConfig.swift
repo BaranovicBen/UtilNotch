@@ -26,6 +26,14 @@ struct ModuleColorConfig: Codable, Equatable {
     /// Note hover halo color. Optional/empty = built-in blue default.
     var notesGlowHex: String?
 
+    // MARK: Network (throughput colors)
+    /// Upload / download rate colors. Optional/empty = built-in defaults.
+    var networkUploadHex: String?
+    var networkDownloadHex: String?
+    /// Connection status up / down colors. Optional/empty = built-in defaults.
+    var networkStatusUpHex: String?
+    var networkStatusDownHex: String?
+
     // MARK: Defaults (match the current UNConstants palette)
     static let defaultGlow = ""                 // "" → album waveColor
     static let defaultVizLow  = "34C759"        // successGreen
@@ -38,6 +46,11 @@ struct ModuleColorConfig: Codable, Equatable {
 
     static let defaultNotesGlow  = "0A84FF"     // accentBlue
 
+    static let defaultNetUpload     = "64D2FF"    // cyan
+    static let defaultNetDownload   = "5E9BC1"    // steel blue
+    static let defaultNetStatusUp   = "30D158"    // green
+    static let defaultNetStatusDown = "FF453A"    // red
+
     static let `default` = ModuleColorConfig(
         musicGlowHex: defaultGlow,
         musicVizLowHex: defaultVizLow,
@@ -47,7 +60,11 @@ struct ModuleColorConfig: Codable, Equatable {
         activeAppsNormalHex: nil,
         activeAppsHeavyHex: nil,
         activeAppsCriticalHex: nil,
-        notesGlowHex: nil
+        notesGlowHex: nil,
+        networkUploadHex: nil,
+        networkDownloadHex: nil,
+        networkStatusUpHex: nil,
+        networkStatusDownHex: nil
     )
 
     // MARK: Resolved colors
@@ -74,6 +91,20 @@ struct ModuleColorConfig: Codable, Equatable {
     /// Quick Notes hover halo color — custom hex, or the built-in blue default.
     var notesGlowColor: Color {
         Color(hex: Self.resolvedHex(notesGlowHex, fallback: Self.defaultNotesGlow))
+    }
+
+    /// Network upload / download colors — custom hex, or the built-in defaults.
+    var networkUpload: Color {
+        Color(hex: Self.resolvedHex(networkUploadHex, fallback: Self.defaultNetUpload))
+    }
+    var networkDownload: Color {
+        Color(hex: Self.resolvedHex(networkDownloadHex, fallback: Self.defaultNetDownload))
+    }
+    var networkStatusUp: Color {
+        Color(hex: Self.resolvedHex(networkStatusUpHex, fallback: Self.defaultNetStatusUp))
+    }
+    var networkStatusDown: Color {
+        Color(hex: Self.resolvedHex(networkStatusDownHex, fallback: Self.defaultNetStatusDown))
     }
 
     /// Per-module accent, or nil to use that module's built-in tint.

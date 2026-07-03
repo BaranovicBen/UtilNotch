@@ -37,7 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         startMusicOnlyIfPlaybackIsActive()
-        
+
+        // Always-on network monitoring so the panel shows full history on open.
+        NetworkStore.shared.start()
+
         startObservingPanelVisibility()
     }
     
