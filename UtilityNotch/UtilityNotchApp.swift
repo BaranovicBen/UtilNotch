@@ -50,6 +50,23 @@ struct MenuBarView: View {
 
         Divider()
 
+        // Full todo list — click a task to toggle done without opening the app.
+        if appState.todoItems.isEmpty {
+            Text("no tasks")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(appState.todoItems) { item in
+                Button {
+                    appState.toggleTodo(item.id)
+                } label: {
+                    Label(item.title, systemImage: item.isDone ? "checkmark.circle.fill" : "circle")
+                }
+            }
+        }
+
+        Divider()
+
         Button(appState.isPanelVisible ? "Hide Notch Panel" : "Show Notch Panel") {
             appState.togglePanel()
         }

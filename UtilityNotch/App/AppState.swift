@@ -210,6 +210,23 @@ final class AppState {
     var completedCount: Int { todoItems.filter { $0.isDone }.count }
     var remainingCount: Int { todoItems.count - completedCount }
 
+    /// Toggle a todo's done state, keeping undone items ahead of done ones.
+    /// Shared by the module row and the menu-bar dropdown.
+    func toggleTodo(_ id: UUID) {
+        guard let idx = _todoItems.firstIndex(where: { $0.id == id }) else { return }
+        var items = _todoItems
+        items[idx].isDone.toggle()
+        todoItems = items.filter { !$0.isDone } + items.filter { $0.isDone }
+    }
+
+    /// Assign (or clear, with nil) a todo's category from the shared category pool.
+    func setTodoCategory(_ id: UUID, to categoryID: UUID?) {
+        guard let idx = _todoItems.firstIndex(where: { $0.id == id }) else { return }
+        var items = _todoItems
+        items[idx].categoryID = categoryID
+        todoItems = items
+    }
+
     var commandShelfStatusText: String {
         var parts: [String] = ["local"]
         if let nextPendingTask, !nextPendingTask.isEmpty {
@@ -309,9 +326,13 @@ final class AppState {
     }
 
     /// Add a new category with an automatically assigned unused color.
-    func addNoteCategory(name: String) {
+    /// Returns the new category's id so callers can immediately assign it.
+    @discardableResult
+    func addNoteCategory(name: String) -> UUID {
         let (r, g, b) = Self.randomUnusedNoteCategoryColor(existing: _noteCategories)
-        noteCategories.append(NoteCategory(name: name, red: r, green: g, blue: b))
+        let category = NoteCategory(name: name, red: r, green: g, blue: b)
+        noteCategories.append(category)
+        return category.id
     }
 
     private static let noteCategoryPalette: [(Double, Double, Double)] = [
@@ -358,16 +379,26 @@ final class AppState {
         return "\(r)-\(g)-\(b)"
     }
 
-    /// Delete a category and reassign every note using it to uncategorised.
+    /// Delete a category and reassign every note AND todo using it to uncategorised.
+    /// Categories are a shared pool, so both modules must be cleaned up.
     func deleteNoteCategory(_ id: UUID) {
         noteCategories.removeAll { $0.id == id }
+
         var notes = _quickNotes
-        var changed = false
+        var notesChanged = false
         for i in notes.indices where notes[i].categoryID == id {
             notes[i].categoryID = nil
-            changed = true
+            notesChanged = true
         }
-        if changed { quickNotes = notes }
+        if notesChanged { quickNotes = notes }
+
+        var todos = _todoItems
+        var todosChanged = false
+        for i in todos.indices where todos[i].categoryID == id {
+            todos[i].categoryID = nil
+            todosChanged = true
+        }
+        if todosChanged { todoItems = todos }
     }
 
     /// User-customized per-module colors (music glow/accent, visualizer zones, module accents).
