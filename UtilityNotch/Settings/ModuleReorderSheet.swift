@@ -93,6 +93,6 @@ struct ModuleReorderSheet: View {
     }
 
     private func resetToDefault() {
-        workingOrder = ["todoList", "clipboardHistory", "filesTray", "recentFiles", "activeApps", "calendar", "quickNotes", "musicControl"]
+        workingOrder = ["todoList", "clipboardHistory", "filesTray", "activeApps", "calendar", "quickNotes", "musicControl"]
     }
 }
