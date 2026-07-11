@@ -34,6 +34,13 @@ struct ModuleColorConfig: Codable, Equatable {
     var networkStatusUpHex: String?
     var networkStatusDownHex: String?
 
+    // MARK: System Overview (gauge + accent colors)
+    /// GPU gauge, CPU gauge, battery accent, storage accent. Optional/empty = built-in defaults.
+    var systemGPUHex: String?
+    var systemCPUHex: String?
+    var systemBatteryHex: String?
+    var systemStorageHex: String?
+
     // MARK: Defaults (match the current UNConstants palette)
     static let defaultGlow = ""                 // "" → album waveColor
     static let defaultVizLow  = "34C759"        // successGreen
@@ -51,6 +58,11 @@ struct ModuleColorConfig: Codable, Equatable {
     static let defaultNetStatusUp   = "30D158"    // green
     static let defaultNetStatusDown = "FF453A"    // red
 
+    static let defaultSysGPU     = "5E5CE6"       // purple gauge
+    static let defaultSysCPU     = "FF9E0A"       // orange gauge
+    static let defaultSysBattery = "30D159"       // green charge/health accent
+    static let defaultSysStorage = "0A85FF"       // blue storage accent
+
     static let `default` = ModuleColorConfig(
         musicGlowHex: defaultGlow,
         musicVizLowHex: defaultVizLow,
@@ -64,7 +76,11 @@ struct ModuleColorConfig: Codable, Equatable {
         networkUploadHex: nil,
         networkDownloadHex: nil,
         networkStatusUpHex: nil,
-        networkStatusDownHex: nil
+        networkStatusDownHex: nil,
+        systemGPUHex: nil,
+        systemCPUHex: nil,
+        systemBatteryHex: nil,
+        systemStorageHex: nil
     )
 
     // MARK: Resolved colors
@@ -105,6 +121,20 @@ struct ModuleColorConfig: Codable, Equatable {
     }
     var networkStatusDown: Color {
         Color(hex: Self.resolvedHex(networkStatusDownHex, fallback: Self.defaultNetStatusDown))
+    }
+
+    /// System Overview gauge / accent colors — custom hex, or the built-in defaults.
+    var systemGPU: Color {
+        Color(hex: Self.resolvedHex(systemGPUHex, fallback: Self.defaultSysGPU))
+    }
+    var systemCPU: Color {
+        Color(hex: Self.resolvedHex(systemCPUHex, fallback: Self.defaultSysCPU))
+    }
+    var systemBattery: Color {
+        Color(hex: Self.resolvedHex(systemBatteryHex, fallback: Self.defaultSysBattery))
+    }
+    var systemStorage: Color {
+        Color(hex: Self.resolvedHex(systemStorageHex, fallback: Self.defaultSysStorage))
     }
 
     /// Per-module accent, or nil to use that module's built-in tint.

@@ -111,6 +111,8 @@ struct ModuleColorSettingsView: View {
                     quickNotesControls
                 } else if selectedID == "network" {
                     networkControls
+                } else if selectedID == "systemOverview" {
+                    systemOverviewControls
                 } else {
                     genericControls
                 }
@@ -203,6 +205,28 @@ struct ModuleColorSettingsView: View {
             c.networkDownloadHex = nil
             c.networkStatusUpHex = nil
             c.networkStatusDownHex = nil
+            appState.moduleColors = c
+        }
+    }
+
+    // MARK: - System Overview
+
+    @ViewBuilder
+    private var systemOverviewControls: some View {
+        sectionLabel("GAUGES")
+        ColorEditRow(title: "GPU", subtitle: "GPU meter",       hex: bindOpt(\.systemGPUHex))
+        ColorEditRow(title: "CPU", subtitle: "CPU meter",       hex: bindOpt(\.systemCPUHex))
+
+        sectionLabel("ACCENTS")
+        ColorEditRow(title: "Battery", subtitle: "Charge + health", hex: bindOpt(\.systemBatteryHex))
+        ColorEditRow(title: "Storage", subtitle: "Usage bar + ring", hex: bindOpt(\.systemStorageHex))
+
+        resetButton {
+            var c = appState.moduleColors
+            c.systemGPUHex = nil
+            c.systemCPUHex = nil
+            c.systemBatteryHex = nil
+            c.systemStorageHex = nil
             appState.moduleColors = c
         }
     }
