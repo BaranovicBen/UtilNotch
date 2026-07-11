@@ -14,7 +14,8 @@ enum ModuleRegistry {
         NetworkModule(),
         CalendarModule(),
         QuickNotesModule(),
-        MusicControlModule()
+        MusicControlModule(),
+        SystemOverviewModule()
     ]
 
     /// Look up a module by ID
