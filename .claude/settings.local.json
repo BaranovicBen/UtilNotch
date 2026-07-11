@@ -75,7 +75,8 @@
       "Bash(killall UtilityNotch)",
       "Bash(DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -scheme UtilityNotch -configuration Debug -destination 'platform=macOS' clean build)",
       "Bash(git checkout *)",
-      "Bash(git merge *)"
+      "Bash(git merge *)",
+      "Bash(perl -0pi -e 's/tile\\\\\\(\"INTERFACE\"\\\\\\)/tile\\(\\)/; s/tile\\\\\\(\"DETAILS\"\\\\\\)/tile\\(\\)/; s/tile\\\\\\(\"ADDRESS\"\\\\\\)/tile\\(\\)/' UtilityNotch/Modules/Network/NetworkModuleView.swift)"
     ]
   },
   "enabledPlugins": {
